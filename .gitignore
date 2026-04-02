@@ -1,0 +1,30 @@
+# Zigbee2MQTT runtime
+data/database.db*
+data/state.json
+data/coordinator_backup.json
+data/configuration.yaml
+data/configuration.yaml.bak
+data/devices.yaml
+data/groups.yaml
+data/log/*
+!data/log/.gitkeep
+data_clean_test/
+data_backup_*/
+
+# Mosquitto runtime
+mosquitto/data/*
+!mosquitto/data/.gitkeep
+mosquitto/log/*
+!mosquitto/log/.gitkeep
+
+# Common backups
+*.backup
+*.bak
+*.swp
+*.swo
+*~
+
+# Local tooling
+.claude/
+.codex/
+.env

@@ -1,0 +1,16 @@
+version: 5
+homeassistant:
+  enabled: true
+frontend:
+  enabled: true
+  port: 8080
+mqtt:
+  base_topic: zigbee2mqtt
+  server: mqtt://mosquitto:1883
+serial:
+  port: /dev/ttyUSB0
+  adapter: ember
+advanced:
+  log_level: info
+permit_join: false
+devices: {}
