@@ -310,13 +310,7 @@ function Configure-Adapter {
     Write-Host "==> 已将 Zigbee2MQTT 切换到：$($selectedDongle.HostPath)" -ForegroundColor Green
     Write-Host "==> 容器内设备路径：/dev/ttyUSB0" -ForegroundColor Green
     Write-Host "==> 适配器类型：$adapterType" -ForegroundColor Green
-    Write-Host ""
-    Write-Host "==> 正在重新创建 Zigbee2MQTT 容器以应用设备映射..." -ForegroundColor Cyan
-    docker compose up -d --force-recreate zigbee2mqtt
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "==> 切换完成，最近日志如下：" -ForegroundColor Green
-        docker compose logs --tail=20 zigbee2mqtt
-    }
+    Write-Host "==> 适配器配置已更新，未启动或重建容器。需要启动时请执行：.\z2m.ps1 start" -ForegroundColor Green
 }
 
 #
