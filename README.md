@@ -181,6 +181,42 @@ Windows PowerShell：
 
 首次启动后可在前端查看日志、设备、网络状态和配对情况。
 
+## 接入 Home Assistant
+
+Zigbee2MQTT 的设备通过 MQTT 接入 Home Assistant，不需要也不能添加到 ZHA 集成中。
+
+当前项目和 Home Assistant 项目是两个独立的 Docker Compose 项目。由于两个项目不在同一个 Docker 网络中，在 Home Assistant 的 MQTT 集成中填写：
+
+```text
+Broker: host.docker.internal
+Port: 1883
+Username: 留空
+Password: 留空
+```
+
+`host.docker.internal` 用于让 Home Assistant 容器访问宿主机上的 Mosquitto。当前项目已通过 `1883:1883` 将 MQTT 服务暴露到宿主机，因此不要填写 `mosquitto`；该容器名只在本项目的 Docker 网络中有效。
+
+如果 `host.docker.internal` 无法连接，可以改填运行 Docker Desktop 电脑的局域网 IP，例如 `192.168.1.100`。
+
+确认 z2m 配置中启用了 MQTT Discovery：
+
+```yaml
+mqtt:
+  server: mqtt://mosquitto:1883
+
+homeassistant:
+  enabled: true
+```
+
+添加 MQTT 集成后，Zigbee2MQTT 的设备会自动出现在 Home Assistant 的 MQTT 集成下。两个协调器的关系如下：
+
+```text
+Dongle1 (/dev/ttyUSB0) → ZHA → Home Assistant
+Dongle2 (/dev/ttyUSB0) → Zigbee2MQTT → Mosquitto → Home Assistant
+```
+
+当前 Mosquitto 配置启用了匿名访问，因此用户名和密码可以留空。生产环境建议配置 MQTT 用户名和密码。
+
 ## 管理脚本
 
 | 命令 | 说明 |
@@ -277,11 +313,7 @@ external_converters:
 
 ## 与 Home Assistant 配合
 
-接入 Home Assistant 时，优先参考：
-
-- `docs/HomeAssistant接入指南.md（暂未补充）`
-
-最简单的方式是让 Home Assistant 连接本项目暴露出来的 MQTT 端口 `1883`。
+详细配置请参考上面的[接入 Home Assistant](#接入-home-assistant)章节。当前项目通过 MQTT 端口 `1883` 向 Home Assistant 提供 Zigbee2MQTT 设备。
 
 ## 重置运行数据
 
