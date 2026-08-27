@@ -140,11 +140,11 @@ function Get-ZigbeeAdapterType {
         return "deconz"
     }
 
-    if ($value -match 'efr32|mg21|mg24|ember|sonoff.*dongle.*e|dongle.*e') {
+    if ($value -match 'efr32|mg21|mg24|ember|dongle[-_ ]e(?:[-_. ]|$)|dongle[-_ ]plus[-_ ]e(?:[-_. ]|$)') {
         return "ember"
     }
 
-    if ($value -match 'cc253|cc26|cc2652|cc1352|zstack|sonoff.*dongle.*p|dongle.*p') {
+    if ($value -match 'cc253|cc26|cc2652|cc1352|zstack|dongle[-_ ]p(?:[-_. ]|$)|dongle[-_ ]plus[-_ ]p(?:[-_. ]|$)') {
         return "zstack"
     }
 
@@ -310,6 +310,7 @@ function Configure-Adapter {
     Write-Host "==> 已将 Zigbee2MQTT 切换到：$($selectedDongle.HostPath)" -ForegroundColor Green
     Write-Host "==> 容器内设备路径：/dev/ttyUSB0" -ForegroundColor Green
     Write-Host "==> 适配器类型：$adapterType" -ForegroundColor Green
+    Write-Host "==> 请核对适配器类型；路径名自动识别可能不准确。如不匹配，请手动修改 .env 中的 ZIGBEE_ADAPTER_TYPE 后再启动容器。" -ForegroundColor Yellow
     Write-Host "==> 适配器配置已更新，未启动或重建容器。需要启动时请执行：.\z2m.ps1 start" -ForegroundColor Green
 }
 

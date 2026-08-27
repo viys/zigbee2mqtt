@@ -113,9 +113,9 @@ infer_adapter_type() {
     local value
     value="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
 
-    if [[ "$value" =~ efr32|mg21|mg24|ember|sonoff.*dongle.*e|dongle.*e ]]; then
+    if [[ "$value" =~ efr32|mg21|mg24|ember|dongle[-_\ ]e([-_.\ ]|$)|dongle[-_\ ]plus[-_\ ]e([-_.\ ]|$) ]]; then
         echo "ember"
-    elif [[ "$value" =~ cc253|cc26|cc2652|cc1352|zstack|sonoff.*dongle.*p|dongle.*p ]]; then
+    elif [[ "$value" =~ cc253|cc26|cc2652|cc1352|zstack|dongle[-_\ ]p([-_.\ ]|$)|dongle[-_\ ]plus[-_\ ]p([-_.\ ]|$) ]]; then
         echo "zstack"
     else
         echo ""
@@ -193,6 +193,7 @@ configure_adapter() {
     echo "==> 已将 Zigbee2MQTT 切换到：$selected"
     echo "==> 容器内设备路径：/dev/ttyUSB0"
     echo "==> 适配器类型：$adapter_type"
+    echo "==> 请核对适配器类型；路径名自动识别可能不准确。如不匹配，请手动修改 .env 中的 ZIGBEE_ADAPTER_TYPE 后重新创建容器。"
     echo "==> 正在重新创建 Zigbee2MQTT 容器..."
     docker compose up -d --force-recreate zigbee2mqtt || return 1
     docker compose logs --tail=20 zigbee2mqtt
