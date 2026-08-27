@@ -1,7 +1,10 @@
 ﻿param(
     [Parameter(Position = 0)]
-    [ValidateSet("start", "stop", "restart", "logs", "shell", "open", "status", "dongle", "help")]
-    [string]$Action = "help"
+    [ValidateSet("start", "stop", "restart", "logs", "shell", "open", "status", "adapter", "dongle", "help")]
+    [string]$Action = "help",
+
+    [Parameter(Position = 1)]
+    [string]$AdapterPath = ""
 )
 
 $ProjectDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -21,7 +24,9 @@ function Show-Help {
     Write-Host "  .\\z2m.ps1 shell      进入 Zigbee2MQTT 容器"
     Write-Host "  .\\z2m.ps1 open       打开 Web 页面"
     Write-Host "  .\\z2m.ps1 status     查看容器状态"
-    Write-Host "  .\\z2m.ps1 dongle     自动识别 Dongle 并生成 .env"
+    Write-Host "  .\\z2m.ps1 adapter    选择或切换 Zigbee2MQTT 使用的 Dongle"
+    Write-Host "  .\\z2m.ps1 adapter /dev/ttyUSB1"
+    Write-Host "  .\\z2m.ps1 dongle     兼容别名，等同于 adapter"
     Write-Host ""
 }
 
@@ -72,15 +77,16 @@ function Get-DockerDesktopSerialCandidates {
             }
         }
 
+        # by-id 是稳定路径；仅在不存在 by-id 时列出 tty，避免同一个 Dongle 显示两次。
         $ttyDevices = & wsl.exe -d docker-desktop -e sh -lc 'ls -1 /dev/ttyUSB* /dev/ttyACM* 2>/dev/null'
-        if ($LASTEXITCODE -eq 0) {
+        if ($candidates.Count -eq 0 -and $LASTEXITCODE -eq 0) {
             foreach ($entry in $ttyDevices) {
                 if (-not [string]::IsNullOrWhiteSpace($entry)) {
                     $devicePath = $entry.Trim()
                     if (-not ($candidates | Where-Object { $_.HostPath -eq $devicePath })) {
                         $candidates += [PSCustomObject]@{
                             HostPath      = $devicePath
-                            ContainerPath = $devicePath
+                            ContainerPath = "/dev/ttyUSB0"
                             Source        = "docker-desktop:/dev/tty*"
                         }
                     }
@@ -179,13 +185,82 @@ function Select-DongleCandidate {
 }
 
 #
-# 基于当前检测结果生成 .env，减少手工填写串口路径和适配器类型的出错概率。
+# 更新 .env 中指定的键，同时保留其它配置。
 #
-function Configure-Dongle {
+function Set-EnvValues {
+    param(
+        [Parameter(Mandatory = $true)]
+        [hashtable]$Values
+    )
+
+    $envFile = Join-Path $ProjectDir ".env"
+    $lines = @()
+    if (Test-Path -LiteralPath $envFile) {
+        $lines = @(Get-Content -LiteralPath $envFile)
+    }
+
+    $output = @()
+    $seen = @{}
+    foreach ($line in $lines) {
+        $replaced = $false
+        foreach ($key in $Values.Keys) {
+            if ($line -match "^\s*$([Regex]::Escape($key))\s*=") {
+                $output += "$key=$($Values[$key])"
+                $seen[$key] = $true
+                $replaced = $true
+                break
+            }
+        }
+        if (-not $replaced) {
+            $output += $line
+        }
+    }
+
+    foreach ($key in $Values.Keys) {
+        if (-not $seen.ContainsKey($key)) {
+            $output += "$key=$($Values[$key])"
+        }
+    }
+
+    Set-Content -LiteralPath $envFile -Value $output -Encoding ascii
+}
+
+# 选择/切换 Zigbee2MQTT 使用的 Dongle，并重新创建容器使设备映射生效。
+#
+function Configure-Adapter {
+    param(
+        [string]$RequestedPath = ""
+    )
+
     Go-ProjectDir
 
-    $detectedCandidates = Get-DockerDesktopSerialCandidates
-    if ($detectedCandidates.Count -eq 0) {
+    $selectedDongle = $null
+    if (-not [string]::IsNullOrWhiteSpace($RequestedPath)) {
+        if ($RequestedPath -notmatch '^/dev/(ttyUSB|ttyACM)\d+$' -and $RequestedPath -notmatch '^/dev/serial/by-id/[^/]+$') {
+            Write-Host "==> 不支持的设备路径：$RequestedPath" -ForegroundColor Red
+            Write-Host "==> 示例：/dev/ttyUSB1 或 /dev/serial/by-id/usb-..." -ForegroundColor Yellow
+            return
+        }
+
+        & wsl.exe -d docker-desktop -e sh -lc "test -e '$RequestedPath'"
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "==> Docker Desktop Linux 引擎中不存在设备：$RequestedPath" -ForegroundColor Red
+            return
+        }
+
+        $selectedDongle = [PSCustomObject]@{
+            HostPath      = $RequestedPath
+            ContainerPath = "/dev/ttyUSB0"
+            Source        = "命令行指定"
+        }
+    } else {
+        $detectedCandidates = Get-DockerDesktopSerialCandidates
+        if ($detectedCandidates.Count -gt 0) {
+            $selectedDongle = Select-DongleCandidate -Candidates $detectedCandidates
+        }
+    }
+
+    if ($null -eq $selectedDongle) {
         Write-Host "==> 未在 Docker Desktop Linux 引擎中检测到 Zigbee 串口。" -ForegroundColor Yellow
         Write-Host "==> 这通常表示 USBIPD 尚未附加到 WSL / Docker Desktop。" -ForegroundColor Yellow
 
@@ -198,13 +273,12 @@ function Configure-Dongle {
         }
 
         Write-Host '==> 请先参考 docs/USBIPD使用指南.md 接入 dongle' -ForegroundColor Cyan
-        Write-Host '==> 完成后重新运行：.\z2m.ps1 dongle' -ForegroundColor Cyan
+        Write-Host '==> 完成后重新运行：.\z2m.ps1 adapter' -ForegroundColor Cyan
         return
     }
 
-    $selectedDongle = Select-DongleCandidate -Candidates $detectedCandidates
     if ($null -eq $selectedDongle) {
-        Write-Host "==> 未选择有效 Dongle，已取消生成 .env。" -ForegroundColor Yellow
+        Write-Host "==> 未选择有效 Dongle，操作已取消。" -ForegroundColor Yellow
         return
     }
 
@@ -226,22 +300,23 @@ function Configure-Dongle {
         $adapterType = $DefaultAdapterType
     }
 
-    $envFile = Join-Path $ProjectDir ".env"
-    $envContent = @(
-        "TZ=$timezone"
-        "ZIGBEE_ADAPTER_HOST=$($selectedDongle.HostPath)"
-        "ZIGBEE_ADAPTER=$($selectedDongle.ContainerPath)"
-        "ZIGBEE_ADAPTER_TYPE=$adapterType"
-    )
-
-    Set-Content -Path $envFile -Value $envContent -Encoding ascii
-
-    Write-Host "==> 已生成 .env：" -ForegroundColor Green
-    foreach ($line in $envContent) {
-        Write-Host "  $line"
+    Set-EnvValues -Values @{
+        TZ = $timezone
+        ZIGBEE_ADAPTER_HOST = $selectedDongle.HostPath
+        ZIGBEE_ADAPTER = "/dev/ttyUSB0"
+        ZIGBEE_ADAPTER_TYPE = $adapterType
     }
+
+    Write-Host "==> 已将 Zigbee2MQTT 切换到：$($selectedDongle.HostPath)" -ForegroundColor Green
+    Write-Host "==> 容器内设备路径：/dev/ttyUSB0" -ForegroundColor Green
+    Write-Host "==> 适配器类型：$adapterType" -ForegroundColor Green
     Write-Host ""
-    Write-Host "==> 已根据 Dongle 标识自动推断 ZIGBEE_ADAPTER_TYPE；如识别错误请手工修改 .env。" -ForegroundColor Yellow
+    Write-Host "==> 正在重新创建 Zigbee2MQTT 容器以应用设备映射..." -ForegroundColor Cyan
+    docker compose up -d --force-recreate zigbee2mqtt
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "==> 切换完成，最近日志如下：" -ForegroundColor Green
+        docker compose logs --tail=20 zigbee2mqtt
+    }
 }
 
 #
@@ -252,7 +327,7 @@ function Test-ZigbeeAdapterConfig {
 
     $envFile = Join-Path $ProjectDir ".env"
     if (-not (Test-Path $envFile)) {
-        Write-Host "==> 缺少 .env，请先执行 .\\z2m.ps1 dongle 生成串口配置。" -ForegroundColor Yellow
+        Write-Host "==> 缺少 .env，请先执行 .\\z2m.ps1 adapter 生成串口配置。" -ForegroundColor Yellow
         return $false
     }
 
@@ -261,7 +336,7 @@ function Test-ZigbeeAdapterConfig {
     $dockerDesktopSerialList = ""
 
     if ([string]::IsNullOrWhiteSpace($adapterHost)) {
-        Write-Host "==> .env 中未配置 ZIGBEE_ADAPTER_HOST，请先执行 .\\z2m.ps1 dongle。" -ForegroundColor Yellow
+        Write-Host "==> .env 中未配置 ZIGBEE_ADAPTER_HOST，请先执行 .\\z2m.ps1 adapter。" -ForegroundColor Yellow
         return $false
     }
 
@@ -364,7 +439,8 @@ switch ($Action) {
     "shell"   { Enter-Shell }
     "open"    { Open-Web }
     "status"  { Show-Status }
-    "dongle"  { Configure-Dongle }
+    "adapter" { Configure-Adapter -RequestedPath $AdapterPath }
+    "dongle"  { Configure-Adapter -RequestedPath $AdapterPath }
     "help"    { Show-Help }
     default   { Show-Help }
 }

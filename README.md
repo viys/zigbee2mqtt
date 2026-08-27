@@ -60,7 +60,7 @@ Copy-Item .env.example .env
 Windows PowerShell 也可以直接用脚本自动识别 Dongle 并生成 `.env`：
 
 ```powershell
-.\z2m.ps1 dongle
+.\z2m.ps1 adapter
 ```
 
 默认内容如下：
@@ -102,14 +102,14 @@ Windows 用户可参考 `docs/USBIPD使用指南.md` 完成 USB 透传。
 ls /dev/ttyUSB*
 ```
 
-然后更新 `.env` 和 `data/configuration.yaml` 里的串口与适配器类型。
+串口和适配器类型由 `adapter` 命令写入 `.env`，不需要反复修改 `data/configuration.yaml`。
 
 建议优先填写 `.env` 里的 `ZIGBEE_ADAPTER_HOST=/dev/serial/by-id/...`，避免 USB 设备重连后 `/dev/ttyUSB0` 编号变化。
 
 如果你是在 Windows PowerShell 中使用管理脚本，推荐直接执行：
 
 ```powershell
-.\z2m.ps1 dongle
+.\z2m.ps1 adapter
 ```
 
 该命令会：
@@ -118,6 +118,14 @@ ls /dev/ttyUSB*
 - 自动生成 `.env`
 - 根据 Dongle 标识尽量推断 `ZIGBEE_ADAPTER_TYPE`
 - 如果检测到多个候选设备，会提示你选择
+
+也可以直接指定设备，例如：
+
+```powershell
+.\z2m.ps1 adapter /dev/ttyUSB1
+```
+
+该命令会更新 `.env`，并自动重新创建 Zigbee2MQTT 容器。旧的 `.\z2m.ps1 dongle` 命令仍作为兼容别名保留。
 
 如果需要手工核对，也可以直接查询 Docker Desktop Linux 引擎里实际可见的设备路径：
 
@@ -161,7 +169,7 @@ Windows PowerShell：
 说明：
 
 - 如果 `.env` 里的 `ZIGBEE_ADAPTER_HOST` 配置为 `/dev/...`，该路径必须已经在 Docker Desktop 可见的 Linux 环境中存在
-- 如果 `.env` 不存在，或者 `ZIGBEE_ADAPTER_HOST` 未配置，`.\z2m.ps1 start` 会先提示你执行 `.\z2m.ps1 dongle`
+- 如果 `.env` 不存在，或者 `ZIGBEE_ADAPTER_HOST` 未配置，`.\z2m.ps1 start` 会先提示你执行 `.\z2m.ps1 adapter`
 - Windows PowerShell 下可以直接运行 `.\z2m.ps1 start`，不需要因为 USB 透传而改成手动进入 WSL
 - 若提示找不到 `/dev/...`，优先检查 `usbipd` 挂载状态，以及 `docker-desktop` 中看到的 `by-id` 是否已经变化
 
@@ -184,7 +192,8 @@ Windows PowerShell：
 | `shell` | 进入 Zigbee2MQTT 容器 |
 | `open` | 探测前端状态，成功则打开页面，否则输出日志 |
 | `status` | 查看容器状态 |
-| `dongle` | 自动识别 Dongle 并生成 `.env` |
+| `adapter` | 选择/切换 Dongle、更新 `.env` 并重建 z2m |
+| `dongle` | `adapter` 的兼容别名 |
 | `help` | 显示帮助信息 |
 
 示例：
